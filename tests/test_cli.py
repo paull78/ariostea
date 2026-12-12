@@ -314,3 +314,34 @@ def test_watch_cli_prints_the_waiting_line(monkeypatch, tmp_path):  # AC-06
 
     assert result.exit_code == 0
     assert result.stderr == "waiting for the index run in progress\n"
+
+
+def test_serve_builds_the_container_only_when_a_tool_needs_it(monkeypatch):
+    """Every agent session starts a server and most never call it, so the
+    models (about 2 GB) must not load at startup."""
+    fake_cfg = SimpleNamespace(server=SimpleNamespace(host="127.0.0.1", port=8000))
+    built = []
+    monkeypatch.setattr(cli, "load_config", lambda path: fake_cfg)
+    monkeypatch.setattr(
+        cli, "build_container", lambda cfg: built.append(cfg) or SimpleNamespace(runs="runs")
+    )
+
+    seen = {}
+
+    class FakeServer:
+        def run(self, transport="stdio"):
+            seen["built_at_run"] = list(built)
+
+    def fake_build_server(container, host="127.0.0.1", port=8000):
+        seen["container"] = container
+        return FakeServer()
+
+    monkeypatch.setattr(cli, "build_server", fake_build_server)
+
+    result = CliRunner().invoke(cli.app, ["serve", "--config", "x.toml"])
+
+    assert result.exit_code == 0
+    assert seen["built_at_run"] == []
+    assert seen["container"].runs == "runs"
+    assert seen["container"].runs == "runs"
+    assert built == [fake_cfg]

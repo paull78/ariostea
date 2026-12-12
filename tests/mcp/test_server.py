@@ -66,3 +66,14 @@ def test_reindex_tool_returns_started():
     blocks = content[0] if isinstance(content, tuple) else content
     assert json.loads(blocks[0].text) == {"started": True}
     assert finished.wait(10)
+
+
+def test_build_server_does_not_touch_the_container():
+    """Reading the container builds a lazy one, which loads the models; only a
+    tool call may do that."""
+
+    class Untouchable:
+        def __getattr__(self, name):
+            raise AssertionError(f"container.{name} read while building the server")
+
+    build_server(Untouchable())

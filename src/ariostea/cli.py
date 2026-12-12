@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 import typer
 
-from ariostea.config.container import build_container
+from ariostea.config.container import LazyContainer, build_container
 from ariostea.config.schema import ConfigError, load_config
 from ariostea.domain.models import IndexReport
 from ariostea.mcp.handlers import reindex_payload, status_payload
@@ -60,7 +60,8 @@ def serve(
     """Run the MCP server (stdio by default, or Streamable HTTP for n8n)."""
     with _one_line_errors():
         cfg = load_config(config)
-        container = build_container(cfg)
+    # The models load at the first tool call, so an unused server stays small.
+    container = LazyContainer(lambda: build_container(cfg))
     bind_host = host if host is not None else cfg.server.host
     bind_port = port if port is not None else cfg.server.port
     try:

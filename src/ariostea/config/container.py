@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -49,6 +50,26 @@ class Container:
     admin: IndexAdmin
     sources: SearchSources
     notes: GetNote
+
+
+class LazyContainer:
+    """Stands in for a Container and builds it on first use.
+
+    Building a Container loads the embedding and reranking models (about
+    2 GB). An MCP server is started by every agent session, and most sessions
+    never call it, so `serve` hands out this stand-in and the models load at
+    the first tool call instead of at startup."""
+
+    def __init__(self, build: Callable[[], Container]) -> None:
+        self._build = build
+        self._built: Container | None = None
+        self._lock = threading.Lock()
+
+    def __getattr__(self, name: str) -> object:
+        with self._lock:
+            if self._built is None:
+                self._built = self._build()
+        return getattr(self._built, name)
 
 
 def _expand(p: str) -> str:

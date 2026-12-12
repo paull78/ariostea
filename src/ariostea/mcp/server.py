@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 from typing import TYPE_CHECKING
 
 from mcp.server.fastmcp import FastMCP
@@ -28,7 +29,12 @@ def resolve_transport(name: str) -> str:
 
 def build_server(container: "Container", host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
     mcp = FastMCP("ariostea", host=host, port=port)
-    background = BackgroundRuns(container.runs)
+
+    # Made at the first tool call, not here: reading `container.runs` builds a
+    # lazy container, which loads the models.
+    @functools.cache
+    def background() -> BackgroundRuns:
+        return BackgroundRuns(container.runs)
 
     @mcp.tool()
     def status() -> dict:
@@ -38,14 +44,14 @@ def build_server(container: "Container", host: str = "127.0.0.1", port: int = 80
         finished_at, notes, chunks, skipped, error); `running` (an index run is
         going on in any process) and, for a run this server started, `progress`
         (done and total notes, embedded and skipped so far)."""
-        return status_payload(container, background)
+        return status_payload(container, background())
 
     @mcp.tool()
     def reindex() -> dict:
         """Start indexing the configured vault in the background and return at
         once: {"started": true}, or {"started": false, "reason": ...} while
         another index run is going on. Follow the run with `status`."""
-        return start_reindex_payload(background)
+        return start_reindex_payload(background())
 
     @mcp.tool()
     def search_knowledge(query: str, k: int = 10) -> dict:
